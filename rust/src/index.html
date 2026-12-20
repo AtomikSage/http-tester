@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>HTTP Tester</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',system-ui,sans-serif; }
+  body { min-height:100vh; background: radial-gradient(1200px 600px at 20% 10%, #1b2a4a 0%, #0d1117 55%); color:#e6edf3; padding:24px; display:flex; justify-content:center; }
+  .wrap { width:100%; max-width:900px; }
+  .card { background:rgba(22,27,34,.92); border:1px solid #30363d; border-radius:16px; padding:28px; box-shadow:0 20px 60px rgba(0,0,0,.5); backdrop-filter:blur(8px); margin-bottom:16px; overflow:hidden; }
+  h1 { font-size:22px; color:#79c0ff; margin-bottom:4px; }
+  h2 { font-size:16px; color:#79c0ff; margin-bottom:12px; }
+  .sub { color:#8b949e; font-size:13px; margin-bottom:20px; }
+  label { font-size:12px; color:#8b949e; text-transform:uppercase; letter-spacing:.5px; display:block; margin-bottom:6px; }
+  input[type=text], textarea, select { padding:10px 12px; background:#0d1117; border:1px solid #30363d; border-radius:8px; color:#e6edf3; font-size:14px; font-family:Consolas,monospace; }
+  input:focus, textarea:focus, select:focus { outline:none; border-color:#388bfd; }
+  .req-row { display:flex; gap:8px; margin-bottom:12px; }
+  select { width:120px; }
+  .req-row input { flex:1; }
+  textarea { width:100%; min-height:70px; resize:vertical; margin-bottom:12px; }
+  button.go { padding:11px 24px; border:none; border-radius:10px; font-size:14px; font-weight:600; cursor:pointer; color:#fff; background:linear-gradient(135deg,#1f6feb,#388bfd); }
+  button.go:hover:not(:disabled) { background:linear-gradient(135deg,#388bfd,#58a6ff); }
+  button.go:disabled { opacity:.5; }
+  .status { font-size:20px; font-weight:700; font-family:Consolas,monospace; margin-right:16px; }
+  .s2 { color:#3fb950; } .s3 { color:#79c0ff; } .s4 { color:#d29922; } .s5 { color:#f85149; }
+  .meta { color:#8b949e; font-size:13.5px; }
+  .body { background:#010409; border:1px solid #30363d; border-radius:8px; padding:14px; font-family:Consolas,monospace; font-size:12.5px; white-space:pre-wrap; word-break:break-all; max-height:380px; overflow:auto; color:#a5d6ff; }
+  .hdrs { font-size:12px; color:#8b949e; font-family:Consolas,monospace; margin-bottom:12px; white-space:pre-wrap; }
+  .err { color:#f85149; font-size:14px; margin-top:12px; }
+  .pretty { margin-left:auto; padding:6px 12px; background:#21262d; border:1px solid #30363d; color:#c9d1d9; border-radius:8px; cursor:pointer; font-size:12.5px; }
+</style></head><body>
+<div class="wrap">
+<div class="card">
+  <h1>HTTP Tester</h1>
+  <div class="sub">Проверка API: запрос → ответ сервера · всё локально (127.0.0.1)</div>
+  <div class="req-row">
+    <select id="method">
+      <option>GET</option><option>POST</option><option>PUT</option>
+      <option>PATCH</option><option>DELETE</option><option>HEAD</option>
+    </select>
+    <input type="text" id="url" placeholder="http://localhost:5032/api/...">
+    <button class="go" id="go" onclick="send()">Отправить</button>
+  </div>
+  <label>Заголовки (по одному на строку: Имя: значение)</label>
+  <textarea id="headers" placeholder="Authorization: Bearer ..."></textarea>
+  <label>Тело запроса (для POST/PUT/PATCH)</label>
+  <textarea id="body" placeholder='{"key": "value"}'></textarea>
+  <div class="err" id="err"></div>
+</div>
+<div class="card" id="card-res" style="display:none">
+  <h2>Ответ <button class="pretty" onclick="pretty()">форматировать JSON</button></h2>
+  <div style="display:flex;align-items:baseline;margin-bottom:12px">
+    <span class="status" id="status"></span>
+    <span class="meta" id="meta"></span>
+  </div>
+  <div class="hdrs" id="hdrs"></div>
+  <div class="body" id="resp"></div>
+</div>
+</div>
+<script>
+let RAW = '';
+async function send(){
+  const url = document.getElementById('url').value.trim();
+  const err = document.getElementById('err');
+  if(!url){ err.textContent = 'Введите URL'; return; }
+  err.textContent = '';
+  document.getElementById('go').disabled = true;
+  const headers = {};
+  document.getElementById('headers').value.split('\n').forEach(l => {
+    const i = l.indexOf(':');
+    if(i > 0) headers[l.slice(0, i).trim()] = l.slice(i + 1).trim();
+  });
+  try {
+    const r = await (await fetch('/api/request', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({method: document.getElementById('method').value, url,
+        headers, body: document.getElementById('body').value})})).json();
+    if(!r.ok){ err.textContent = r.error; document.getElementById('card-res').style.display = 'none'; return; }
+    RAW = r.body;
+    const st = document.getElementById('status');
+    st.textContent = r.status + ' ' + (r.reason || '');
+    st.className = 'status s' + String(r.status)[0];
+    document.getElementById('meta').textContent = r.time_ms + ' мс · ' + r.body.length + ' симв.' + (r.truncated ? ' (обрезано)' : '');
+    document.getElementById('hdrs').textContent = Object.entries(r.headers).map(([k,v]) => k + ': ' + v).join('\n');
+    document.getElementById('resp').textContent = r.body;
+    document.getElementById('card-res').style.display = 'block';
+  } finally {
+    document.getElementById('go').disabled = false;
+  }
+}
+function pretty(){
+  try { document.getElementById('resp').textContent = JSON.stringify(JSON.parse(RAW), null, 2); }
+  catch(e) {}
+}
+document.getElementById('url').addEventListener('keydown', e => { if(e.key === 'Enter') send(); });
+setInterval(()=>fetch('/api/heartbeat'), 3000);
+</script></body></html>

@@ -1,0 +1,8 @@
+[package]
+name = "http_tester"
+version = "1.0.0"
+edition = "2021"
+
+[profile.release]
+opt-level = 2
+strip = true
